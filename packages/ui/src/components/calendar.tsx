@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { CalendarDays, Check, ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { forwardRef, useEffect, useId, useMemo, useRef, useState, type HTMLAttributes, type KeyboardEvent } from "react";
 import { cn } from "../utils/cn.ts";
 import { useComposedRefs } from "../utils/compose-refs.ts";
@@ -33,7 +33,20 @@ export interface CalendarProps extends Omit<HTMLAttributes<HTMLDivElement>, "onC
   calendar?: CalendarSystemName;
   /** Tint the locale's weekend days (Friday in Iran). Defaults to true for the Persian calendar. */
   highlightWeekends?: boolean;
-  labels?: { previousMonth?: string; nextMonth?: string };
+  labels?: CalendarLabels;
+}
+
+export interface CalendarLabels {
+  previousMonth?: string;
+  nextMonth?: string;
+  /** Tooltip on the month title, which opens the month and year picker. */
+  chooseMonth?: string;
+  /** Tooltip on the year title in the month picker, which opens the year picker. */
+  chooseYear?: string;
+  previousYear?: string;
+  nextYear?: string;
+  previousYears?: string;
+  nextYears?: string;
 }
 
 /** How one day looks and reads, decided by the selection model (single or range). */
@@ -82,6 +95,13 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
   const composedRef = useComposedRefs(ref, root);
   const shouldFocus = useRef(false);
   const baseId = useId();
+  // "months" and "years" replace the day grids with a 12-cell picker.
+  const [view, setView] = useState<"days" | "months" | "years">("days");
+  const [pickerYear, setPickerYear] = useState(() => cal.parts(viewStart).year);
+  // Which visible month's title opened the picker: the chosen month lands in that slot.
+  const pickerSlot = useRef(0);
+  const [pickerFocus, setPickerFocus] = useState(0);
+  const focusPicker = useRef(false);
 
   const firstDay = weekStartsOn ?? weekStartFor(locale);
   const weekend = (highlightWeekends ?? calendar === "persian") ? weekendFor(locale) : [];
@@ -132,7 +152,89 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
     if (!shouldFocus.current) return;
     shouldFocus.current = false;
     root.current?.querySelector<HTMLButtonElement>('[role="grid"] [tabindex="0"]')?.focus();
-  }, [focused]);
+  }, [focused, view]);
+  useEffect(() => {
+    if (!focusPicker.current) return;
+    focusPicker.current = false;
+    root.current?.querySelector<HTMLButtonElement>('[data-nv-picker] [tabindex="0"]')?.focus();
+  }, [view, pickerYear, pickerFocus]);
+
+  /* Month and year picker */
+  const yearPageStart = Math.floor(pickerYear / 12) * 12;
+  const viewParts = cal.parts(addMonths(cal, viewStart, pickerSlot.current));
+  const todayParts = cal.parts(today);
+  const monthStart = (y: number, m: number) => cal.make(y, m, 1);
+  const monthEnd = (y: number, m: number) => cal.make(y, m, cal.monthLength(y, m));
+  const outOfRange = (from: Date, to: Date) => (!!max && from > startOfDay(max)) || (!!min && to < startOfDay(min));
+  const monthOutOfRange = (y: number, m: number) => outOfRange(monthStart(y, m), monthEnd(y, m));
+  const yearOutOfRange = (y: number) => outOfRange(monthStart(y, 1), monthEnd(y, 12));
+  const monthNameFmt = new Intl.DateTimeFormat(locale, { calendar, month: "long" });
+
+  const openPicker = (slot: number) => {
+    const p = cal.parts(addMonths(cal, viewStart, slot));
+    pickerSlot.current = slot;
+    setPickerYear(p.year);
+    setPickerFocus(p.month - 1);
+    setSlide(null);
+    focusPicker.current = true;
+    setView("months");
+  };
+  const openYears = () => {
+    setPickerFocus(pickerYear - Math.floor(pickerYear / 12) * 12);
+    setSlide(null);
+    focusPicker.current = true;
+    setView("years");
+  };
+  const chooseYear = (y: number) => {
+    if (yearOutOfRange(y)) return;
+    setPickerYear(y);
+    setPickerFocus(y === viewParts.year ? viewParts.month - 1 : 0);
+    setSlide(null);
+    focusPicker.current = true;
+    setView("months");
+  };
+  const chooseMonth = (m: number) => {
+    if (monthOutOfRange(pickerYear, m)) return;
+    const target = monthStart(pickerYear, m);
+    const day = Math.min(cal.parts(focused).day, cal.monthLength(pickerYear, m));
+    setSlide(null);
+    setViewStart(addMonths(cal, target, -pickerSlot.current));
+    shouldFocus.current = true;
+    setFocused(cal.make(pickerYear, m, day));
+    setView("days");
+  };
+  // Arrows on the picker buttons; past the edges they turn the page.
+  const pickerStep = (n: number) => {
+    if (view === "months") {
+      setSlide(n > 0 ? "next" : "prev");
+      setPickerYear(pickerYear + n);
+    } else {
+      setSlide(n > 0 ? "next" : "prev");
+      setPickerYear(pickerYear + n * 12);
+    }
+  };
+  const onPickerKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const rtl = dir === "rtl" ? -1 : 1;
+    const deltas: Record<string, number> = { ArrowLeft: -rtl, ArrowRight: rtl, ArrowUp: -3, ArrowDown: 3 };
+    let next: number | null = null;
+    if (e.key in deltas) next = pickerFocus + (deltas[e.key] ?? 0);
+    else if (e.key === "Home") next = 0;
+    else if (e.key === "End") next = 11;
+    else if (e.key === "PageUp" || e.key === "PageDown") {
+      e.preventDefault();
+      focusPicker.current = true;
+      pickerStep(e.key === "PageUp" ? -1 : 1);
+      return;
+    }
+    if (next === null) return;
+    e.preventDefault();
+    focusPicker.current = true;
+    if (next < 0 || next > 11) {
+      pickerStep(next < 0 ? -1 : 1);
+      next = (next + 12) % 12;
+    }
+    setPickerFocus(next);
+  };
 
   const pick = (d: Date) => {
     if (disabled(d)) return;
@@ -140,6 +242,8 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    // Only keys from the day buttons; the title and arrow buttons keep their own Enter and Space.
+    if (view !== "days" || !(e.target as HTMLElement).closest('[role="grid"]')) return;
     const rtl = dir === "rtl" ? -1 : 1;
     const keys: Record<string, () => Date> = {
       ArrowLeft: () => addDays(focused, -1 * rtl),
@@ -175,7 +279,17 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
     return (
       <div key={`${calendar}-${p.year}-${p.month}`} className="flex flex-col gap-3">
         <p id={titleId} aria-live="polite" className="flex h-8 items-center justify-center font-display text-sm font-semibold capitalize">
-          {monthTitle(month)}
+          {/* The title opens the month and year picker; its name stays the month so the grid label reads right. */}
+          <button
+            type="button"
+            title={labels?.chooseMonth ?? "Choose month and year"}
+            aria-haspopup="true"
+            onClick={() => openPicker(mi)}
+            className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-surface-hover [&_svg]:size-3.5 [&_svg]:text-foreground-muted", focusRing, pressable, transition)}
+          >
+            {monthTitle(month)}
+            <ChevronDown aria-hidden />
+          </button>
         </p>
         <div role="grid" aria-labelledby={titleId} className="flex flex-col gap-1">
           <div role="row" className="grid grid-cols-7">
@@ -257,17 +371,91 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
     );
   };
 
+  const renderPicker = () => {
+    const isMonths = view === "months";
+    const cells = Array.from({ length: 12 }, (_, i) => (isMonths ? i + 1 : yearPageStart + i));
+    const titleId = `${baseId}-picker-title`;
+    const yearText = (y: number) => dayNumber.format(y);
+    const cellClass = "relative inline-flex h-15.5 w-full items-center justify-center rounded-md px-1 text-sm";
+    return (
+      <div className="flex w-70 flex-col gap-3">
+        <p id={titleId} aria-live="polite" className="flex h-8 items-center justify-center font-display text-sm font-semibold">
+          {isMonths ? (
+            <button
+              type="button"
+              title={labels?.chooseYear ?? "Choose year"}
+              aria-haspopup="true"
+              onClick={openYears}
+              className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2 tabular-nums hover:bg-surface-hover [&_svg]:size-3.5 [&_svg]:text-foreground-muted", focusRing, pressable, transition)}
+            >
+              {yearText(pickerYear)}
+              <ChevronDown aria-hidden />
+            </button>
+          ) : (
+            <span className="tabular-nums">
+              {yearText(yearPageStart)} – {yearText(yearPageStart + 11)}
+            </span>
+          )}
+        </p>
+        {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- arrow keys from the cell buttons bubble here (roving tabindex) */}
+        <div
+          key={`${view}-${isMonths ? pickerYear : yearPageStart}`}
+          data-nv-picker={view}
+          role="group"
+          aria-labelledby={titleId}
+          onKeyDown={onPickerKeyDown}
+          className={cn("grid grid-cols-3 gap-2", slideClass)}
+        >
+          {cells.map((c, i) => {
+            const isDisabled = isMonths ? monthOutOfRange(pickerYear, c) : yearOutOfRange(c);
+            const isSelected = isMonths ? pickerYear === viewParts.year && c === viewParts.month : c === viewParts.year;
+            const isCurrent = isMonths ? pickerYear === todayParts.year && c === todayParts.month : c === todayParts.year;
+            return (
+              <button
+                key={c}
+                type="button"
+                tabIndex={i === pickerFocus ? 0 : -1}
+                aria-pressed={isSelected}
+                aria-current={isCurrent ? "date" : undefined}
+                aria-disabled={isDisabled || undefined}
+                onFocus={() => setPickerFocus(i)}
+                onClick={() => (isMonths ? chooseMonth(c) : chooseYear(c))}
+                className={cn(
+                  cellClass,
+                  focusRing,
+                  transition,
+                  pressable,
+                  "capitalize",
+                  !isMonths && "tabular-nums",
+                  !isSelected && !isDisabled && "text-foreground hover:bg-primary-subtle hover:text-primary-on-subtle",
+                  isSelected && "bg-primary font-semibold text-primary-on-solid shadow-glow-primary",
+                  isCurrent && !isSelected && "font-semibold text-primary-text after:absolute after:bottom-1.5 after:size-1 after:rounded-full after:bg-primary",
+                  isDisabled && "cursor-not-allowed text-foreground-disabled opacity-60",
+                )}
+              >
+                <span className="truncate">{isMonths ? monthNameFmt.format(monthStart(pickerYear, c)) : yearText(c)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
+  const prevLabel = view === "days" ? (labels?.previousMonth ?? "Previous month") : view === "months" ? (labels?.previousYear ?? "Previous year") : (labels?.previousYears ?? "Previous years");
+  const nextLabel = view === "days" ? (labels?.nextMonth ?? "Next month") : view === "months" ? (labels?.nextYear ?? "Next year") : (labels?.nextYears ?? "Next years");
+
   return (
     // eslint-disable-next-line jsx-a11y/no-static-element-interactions -- arrow keys from the day buttons bubble here (roving tabindex)
     <div ref={composedRef} onKeyDown={onKeyDown} className={cn("relative inline-flex w-fit flex-col p-1", className)} {...props}>
-      {/* Month buttons sit over the outer months' titles. */}
-      <button type="button" className={cn(navButton, "absolute start-1 top-1 z-10")} aria-label={labels?.previousMonth ?? "Previous month"} onClick={() => shiftView(-1)}>
+      {/* Arrow buttons sit over the outer months' titles; in the picker they turn its page. */}
+      <button type="button" className={cn(navButton, "absolute start-1 top-1 z-10")} aria-label={prevLabel} onClick={() => (view === "days" ? shiftView(-1) : pickerStep(-1))}>
         <ChevronLeft className="rtl:-scale-x-100" />
       </button>
-      <button type="button" className={cn(navButton, "absolute end-1 top-1 z-10")} aria-label={labels?.nextMonth ?? "Next month"} onClick={() => shiftView(1)}>
+      <button type="button" className={cn(navButton, "absolute end-1 top-1 z-10")} aria-label={nextLabel} onClick={() => (view === "days" ? shiftView(1) : pickerStep(1))}>
         <ChevronRight className="rtl:-scale-x-100" />
       </button>
-      <div className="flex flex-wrap gap-x-6 gap-y-4">{visibleMonths.map(renderMonth)}</div>
+      {view === "days" ? <div className="flex flex-wrap gap-x-6 gap-y-4">{visibleMonths.map(renderMonth)}</div> : renderPicker()}
     </div>
   );
 });
