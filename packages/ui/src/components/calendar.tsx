@@ -285,10 +285,10 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
             title={labels?.chooseMonth ?? "Choose month and year"}
             aria-haspopup="true"
             onClick={() => openPicker(mi)}
-            className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-surface-hover [&_svg]:size-3.5 [&_svg]:text-foreground-muted", focusRing, pressable, transition)}
+            className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2 hover:bg-surface-hover [&_svg]:size-3.5", focusRing, pressable, transition)}
           >
             {monthTitle(month)}
-            <ChevronDown aria-hidden />
+            <ChevronDown aria-hidden className="text-foreground-muted" />
           </button>
         </p>
         <div role="grid" aria-labelledby={titleId} className="flex flex-col gap-1">
@@ -376,9 +376,10 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
     const cells = Array.from({ length: 12 }, (_, i) => (isMonths ? i + 1 : yearPageStart + i));
     const titleId = `${baseId}-picker-title`;
     const yearText = (y: number) => dayNumber.format(y);
-    const cellClass = "relative inline-flex h-15.5 w-full items-center justify-center rounded-md px-1 text-sm";
+    const cellClass = "relative inline-flex w-full items-center justify-center rounded-md px-1 text-sm";
     return (
-      <div className="flex w-70 flex-col gap-3">
+      // Sized inline to match the day grid (7 × w-10 wide, 4 rows filling its height) without adding utilities to styles.css.
+      <div className="flex flex-col gap-3" style={{ width: "calc(var(--spacing) * 70)" }}>
         <p id={titleId} aria-live="polite" className="flex h-8 items-center justify-center font-display text-sm font-semibold">
           {isMonths ? (
             <button
@@ -386,10 +387,10 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
               title={labels?.chooseYear ?? "Choose year"}
               aria-haspopup="true"
               onClick={openYears}
-              className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2 tabular-nums hover:bg-surface-hover [&_svg]:size-3.5 [&_svg]:text-foreground-muted", focusRing, pressable, transition)}
+              className={cn("inline-flex h-8 items-center gap-1 rounded-md px-2 tabular-nums hover:bg-surface-hover [&_svg]:size-3.5", focusRing, pressable, transition)}
             >
               {yearText(pickerYear)}
-              <ChevronDown aria-hidden />
+              <ChevronDown aria-hidden className="text-foreground-muted" />
             </button>
           ) : (
             <span className="tabular-nums">
@@ -413,6 +414,7 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
             return (
               <button
                 key={c}
+                style={{ height: "calc(var(--spacing) * 15.5)" }}
                 type="button"
                 tabIndex={i === pickerFocus ? 0 : -1}
                 aria-pressed={isSelected}
@@ -429,7 +431,7 @@ const CalendarCore = forwardRef<HTMLDivElement, CalendarCoreProps>(function Cale
                   !isMonths && "tabular-nums",
                   !isSelected && !isDisabled && "text-foreground hover:bg-primary-subtle hover:text-primary-on-subtle",
                   isSelected && "bg-primary font-semibold text-primary-on-solid shadow-glow-primary",
-                  isCurrent && !isSelected && "font-semibold text-primary-text after:absolute after:bottom-1.5 after:size-1 after:rounded-full after:bg-primary",
+                  isCurrent && !isSelected && "font-semibold text-primary-text after:absolute after:bottom-1 after:size-1 after:rounded-full after:bg-primary",
                   isDisabled && "cursor-not-allowed text-foreground-disabled opacity-60",
                 )}
               >
