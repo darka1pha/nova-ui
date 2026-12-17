@@ -479,6 +479,23 @@ describe("Data", () => {
     );
     expect(screen.getByText("No results")).toBeInTheDocument();
   });
+
+  it("DataTable fits the empty message to the visible width of the scroll container", () => {
+    const { rerender } = wrap(<DataTable data={[]} columns={columns} getRowId={(r: Row) => r.id} />);
+    const message = screen.getByText("No results").closest("[data-slot=table-empty]");
+    // Pinned while scrolling and allowed to wrap. Its width (calc with cqi units)
+    // can't be asserted here: jsdom drops CSS values it doesn't know.
+    expect(message).toHaveClass("sticky");
+    expect(message).toHaveStyle({ whiteSpace: "normal" });
+    expect(screen.getByRole("table").parentElement).toHaveClass("@container");
+    // With rows, the container is not a size container.
+    rerender(
+      <ThemeProvider>
+        <DataTable data={[{ id: "1", name: "Alvand" } as Row]} columns={columns} getRowId={(r: Row) => r.id} />
+      </ThemeProvider>,
+    );
+    expect(screen.getByRole("table").parentElement).not.toHaveClass("@container");
+  });
 });
 
 describe("Feedback", () => {

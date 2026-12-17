@@ -562,10 +562,15 @@ export function DataTable<T>({
             );
   };
 
+  // An empty table is still as wide as its column headers. Making the scroll
+  // container a size container lets the empty message fit its visible width.
+  const showEmpty = !loading && rows.length === 0;
+
   const table = (
     <Table
       aria-busy={loading || undefined}
       {...tableProps}
+      containerClassName={cn(showEmpty && "@container", tableProps.containerClassName)}
       className={cn(fixedLayout && "table-fixed", tableProps.className)}
       style={tableWidth ? { width: tableWidth, ...tableProps.style } : tableProps.style}
     >
@@ -670,11 +675,15 @@ export function DataTable<T>({
         ) : rows.length === 0 ? (
           <TableRow className="hover:bg-transparent">
             <TableCell colSpan={colSpan}>
-              {search && data.length > 0 ? (
-                <EmptyState size="sm" title={labels?.noMatches ?? "No matching rows"} description={`“${search}”`} />
-              ) : (
-                (empty ?? <EmptyState size="sm" title="No results" description="There is nothing to show here yet." />)
-              )}
+              {/* Visible width minus the cell's padding; stays in view and wraps when
+                  the headers make the table scroll sideways (e.g. on a phone). */}
+              <div data-slot="table-empty" className="sticky start-4" style={{ width: "calc(100cqi - 2rem)", whiteSpace: "normal" }}>
+                {search && data.length > 0 ? (
+                  <EmptyState size="sm" title={labels?.noMatches ?? "No matching rows"} description={`“${search}”`} />
+                ) : (
+                  (empty ?? <EmptyState size="sm" title="No results" description="There is nothing to show here yet." />)
+                )}
+              </div>
             </TableCell>
           </TableRow>
         ) : (

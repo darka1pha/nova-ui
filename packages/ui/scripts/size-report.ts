@@ -44,8 +44,11 @@ const cases: Record<string, { names: string; budget: number; entry?: string }> =
   "VirtualTable": { names: "VirtualTable", budget: 20.7, entry: "experimental.js" },
   "FileUploader": { names: "FileUploader", budget: 18.4, entry: "experimental.js" },
 };
-/** Gzip budget in kB for the full stylesheet. */
-const cssBudget = 33;
+/**
+ * Gzip budget in kB for the full stylesheet. Raised from 33 for DataTable's
+ * `@container` rule, which sizes the empty message to the visible table width.
+ */
+const cssBudget = 33.1;
 
 const work = mkdtempSync(join(tmpdir(), "nova-ui-size-"));
 const rows: [label: string, raw: number, gzip: number, budget: number][] = [];
